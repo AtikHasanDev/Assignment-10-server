@@ -113,7 +113,7 @@ test("harvest management", async t => {
     assert.equal((await patch({ totalKg: 59 })).status, 409);
     assert.equal((await (await patch({ totalKg: 110 })).json()).availableKg, 50);
     assert.equal((await (await patch({ totalKg: 60 })).json()).availableKg, 0);
-    const [soldOut] = await (await fetch(base + "/batches")).json();
+    const { batches: [soldOut] } = await (await fetch(base + "/batches")).json();
     assert.equal(soldOut.availableKg, 0);
     assert.equal((await api(operator.token, "DELETE", path)).status, 409);
   });
@@ -135,7 +135,9 @@ test("harvest management", async t => {
     assert.equal((await orders.findOne({ batchId: id, status: "cancelled" }))?.paymentStatus, "refund_pending");
     assert.equal((await orders.findOne({ batchId: id, status: "failed" }))?.paymentStatus, "unpaid");
     assert.equal((await status("dispatched", "/batches/" + id)).status, 409);
-    assert.deepEqual(await (await fetch(base + "/batches")).json(), []);
+    assert.deepEqual(await (await fetch(base + "/batches")).json(), {
+      batches: [], total: 0, page: 1, totalPages: 0,
+    });
     assert.equal((await (await api(admin.token, "GET", "/admin/batches?status=delivered")).json()).length, 1);
     assert.equal((await (await api(operator.token, "GET", "/operator/batches")).json()).length, 2);
   });

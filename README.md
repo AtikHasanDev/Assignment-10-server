@@ -106,3 +106,20 @@ Use an active crop ID and a future YYYY-MM-DD date. Dates represent midnight in 
 Send a status field with dispatched or cancelled for an open batch, or delivered for a dispatched batch. Confirmed orders follow dispatch or cancellation. Cancelled confirmed orders become refund_pending. Delivery updates dispatched orders. Delivered and cancelled are final.
 
 Run `npm run test:batches` to exercise these rules with a temporary replica set and simulated order records.
+
+### Public batch search and pagination
+
+`GET /api/batches?search=mango&category=Fruit&district=Rajshahi&sort=price-asc&page=1&limit=9`
+
+The public list returns an object instead of a bare array. Use `batches` for the current page, `total` for the filtered count, `page` for the requested page and `totalPages` for navigation. Empty searches with no matches have zero pages. A page beyond the last returns an empty list and preserves the filtered count.
+
+| Parameter | Behavior |
+| --- | --- |
+| search | Case-insensitive literal substring of the title or crop name, up to 160 characters |
+| category | Exact crop category |
+| district | Exact district from /api/districts |
+| sort | newest (default), price-asc, price-desc or harvest-asc |
+| page | Positive integer, defaults to 1 |
+| limit | 1 through 9, defaults to 9 |
+
+Omit unused filters. Unknown or repeated parameters and invalid values return HTTP 400. Open batches remain visible at zero stock. Ties use the batch ID for consistent ordering. The client should save the parameters in the URL and reset page to 1 whenever filters, search or sorting change. Operator and admin lists retain their existing array responses.

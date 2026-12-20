@@ -1,9 +1,9 @@
 import type { RequestHandler } from "express";
 import * as service from "./batch.service.js";
-import { batchId, createBatch, updateBatch, statusChange, statusFilter } from "./batch.validation.js";
+import { batchId, batchQuery, createBatch, updateBatch, statusChange, statusFilter } from "./batch.validation.js";
 
-export const list: RequestHandler = async (_req, res) => {
-  res.json(await service.publicBatches());
+export const list: RequestHandler = async (req, res) => {
+  res.json(await service.publicBatches(batchQuery.parse(req.query)));
 };
 
 export const detail: RequestHandler = async (req, res) => {

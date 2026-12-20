@@ -27,6 +27,8 @@ const schema = new Schema({
 }, { collection: "batches", timestamps: { updatedAt: false }, versionKey: false });
 
 schema.index({ status: 1, createdAt: -1, _id: -1 });
+schema.index({ status: 1, pricePerKg: 1, _id: 1 });
+schema.index({ status: 1, harvestDate: 1, _id: 1 });
 schema.index({ operatorEmail: 1, createdAt: -1, _id: -1 });
 schema.index({ cropId: 1 });
 

@@ -3,13 +3,34 @@ import { AppError } from "../../middlewares/error-handler.js";
 import { Crop } from "../crop/crop.model.js";
 import { User } from "../user/user.model.js";
 import { Batch } from "./batch.model.js";
-import type { statuses, NewBatch, BatchEdit, NextStatus } from "./batch.validation.js";
+import type { statuses, BatchQuery, NewBatch, BatchEdit, NextStatus } from "./batch.validation.js";
 
 const newest = { createdAt: -1, _id: -1 } as const;
 const notFound = () => new AppError(404, "Batch not found");
 
-export function publicBatches() {
-  return Batch.find({ status: "open" }).select("-operatorEmail").sort(newest).lean();
+const publicSort = {
+  newest,
+  "price-asc": { pricePerKg: 1, _id: 1 },
+  "price-desc": { pricePerKg: -1, _id: -1 },
+  "harvest-asc": { harvestDate: 1, _id: 1 },
+} as const;
+
+export async function publicBatches({ search, category, district, sort, page, limit }: BatchQuery) {
+  // Treat regex characters in buyer searches as ordinary text.
+  const term = search ? new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
+  const filter = {
+    status: "open" as const,
+    ...(category && { category }),
+    ...(district && { district }),
+    ...(term && { $or: [{ title: term }, { cropName: term }] }),
+  };
+
+  const [batches, total] = await Promise.all([
+    Batch.find(filter).select("-operatorEmail").sort(publicSort[sort])
+      .skip((page - 1) * limit).limit(limit).lean(),
+    Batch.countDocuments(filter),
+  ]);
+  return { batches, total, page, totalPages: Math.ceil(total / limit) };
 }
 
 export async function publicDetail(id: string) {
