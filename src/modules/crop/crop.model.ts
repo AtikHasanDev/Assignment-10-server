@@ -7,6 +7,7 @@ const schema = new Schema({
   image: { type: String, required: true },
   season: { type: String, required: true, trim: true, maxlength: 100 },
   description: { type: String, required: true, trim: true, maxlength: 1000 },
+  batchRevision: { type: Number, select: false },
   isActive: { type: Boolean, default: true, required: true },
 }, { collection: "crops", timestamps: { updatedAt: false }, versionKey: false });
 

@@ -68,3 +68,41 @@ Send profile changes as JSON or multipart form data. Allowed fields are name, ph
 Use an HTTPS URL for image or attach one JPEG, PNG or WebP file under the image field. Files are limited to 5 MiB and 25 megapixels. The server removes metadata, resizes to fit 512 × 512 and uploads the JPEG to ImgBB with the server-only IMGBB_API_KEY. Uploaded photos are publicly accessible by URL. Failed uploads leave the saved profile unchanged.
 
 Run `npm run test:users` for isolated permission, verification and upload tests. These tests simulate ImgBB and use a temporary MongoDB instance.
+
+## Harvest batches
+
+Use Atlas or a MongoDB replica set for batch writes. The API uses transactions to keep inventory edits, crop references and order transitions consistent.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | /api/batches | Public, newest open batches including sold-out batches |
+| GET | /api/batches/:id | Public details including current status |
+| GET | /api/operator/batches | Operator's own batches across all statuses |
+| GET | /api/admin/batches | Admin list with optional status query |
+| POST | /api/batches | Verified operator |
+| PATCH | /api/batches/:id | Verified owner, open batch only |
+| DELETE | /api/batches/:id | Verified owner, no confirmed, dispatched or delivered orders |
+| PATCH | /api/batches/:id/status | Verified owner, allowed transitions only |
+
+Example creation payload
+
+```json
+{
+  "cropId": "65d0123456789abcdef01234",
+  "title": "Rajshahi Himsagar Mango",
+  "description": "Hand-picked mangoes packed in ventilated crates.",
+  "image": "https://example.com/mango.jpg",
+  "district": "Rajshahi",
+  "harvestDate": "2030-06-10",
+  "totalKg": 2000,
+  "minOrderKg": 5,
+  "pricePerKg": 120,
+  "deliveryCharge": 60
+}
+```
+
+Use an active crop ID and a future YYYY-MM-DD date. Dates represent midnight in Asia/Dhaka and are returned as UTC timestamps. Quantities are positive whole kilograms. Prices and delivery charges are positive BDT amounts with up to two decimal places. The server sets the crop details, operator identity, open status and initial available quantity. Edits accept a subset of the example fields except cropId and preserve the amount sold.
+
+Send a status field with dispatched or cancelled for an open batch, or delivered for a dispatched batch. Confirmed orders follow dispatch or cancellation. Cancelled confirmed orders become refund_pending. Delivery updates dispatched orders. Delivered and cancelled are final.
+
+Run `npm run test:batches` to exercise these rules with a temporary replica set and simulated order records.

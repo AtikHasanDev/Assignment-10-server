@@ -27,11 +27,13 @@ export async function editCrop(id: string, changes: Partial<CropInput>) {
 }
 
 export async function deleteCrop(id: string) {
+  const crop = await Crop.findById(id).select("+batchRevision").lean();
+  if (!crop) throw new AppError(404, "Crop not found");
   // Even completed and cancelled batches retain the crop reference.
   const batch = await Crop.db.collection("batches").findOne(
     { cropId: new Types.ObjectId(id) }, { projection: { _id: 1 } },
   );
   if (batch) throw new AppError(409, "A batch uses this crop. Deactivate it instead.");
-  const result = await Crop.deleteOne({ _id: id });
-  if (!result.deletedCount) throw new AppError(404, "Crop not found");
+  const result = await Crop.deleteOne({ _id: id, batchRevision: crop.batchRevision ?? null });
+  if (!result.deletedCount) throw new AppError(409, "Crop changed. Refresh and try again.");
 }
