@@ -7,18 +7,22 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/health.test.ts"
+    "test": "tsx --test tests/config.test.ts tests/health.test.ts",
+    "test:db": "tsx --test tests/database.integration.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "helmet": "^9.0.0"
+    "helmet": "^9.0.0",
+    "mongoose": "^9.13.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
+    "mongodb-memory-server-core": "^12.1.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }

@@ -1,20 +1,16 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { healthRouter } from "./modules/health/health.route.js";
+import { AppError, errorHandler } from "./middlewares/error-handler.js";
 
 export function createApp(clientUrl: string) {
   const app = express();
   app.use(helmet());
   app.use(cors({ origin: clientUrl, credentials: true }));
   app.use(express.json());
-
-  app.get("/api/health", (_req, res) => {
-    res.json({ service: "krishihaat-server", status: "ok" });
-  });
-
-  app.use((_req, res) => {
-    res.status(404).json({ message: "Route not found" });
-  });
-
+  app.use("/api/health", healthRouter);
+  app.use((_req, _res, next) => next(new AppError(404, "Route not found")));
+  app.use(errorHandler);
   return app;
 }

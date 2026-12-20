@@ -1,9 +1,32 @@
 import "dotenv/config";
+import { once } from "node:events";
 import { createApp } from "./app.js";
+import { readEnv } from "./config/env.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
 
-const port = Number(process.env.PORT ?? 5000);
-const app = createApp(process.env.CLIENT_URL ?? "http://localhost:3000");
+async function start() {
+  const env = readEnv(process.env);
+  await connectDatabase(env.MONGODB_URI);
+  const server = createApp(env.CLIENT_URL).listen(env.PORT);
+  await once(server, "listening");
+  console.log(`KrishiHaat API listening on port ${env.PORT}`);
 
-app.listen(port, () => {
-  console.log(`KrishiHaat API listening on port ${port}`);
+  const shutdown = () => {
+    server.close(() => {
+      disconnectDatabase().catch(() => {
+        console.error("Database shutdown failed");
+        process.exitCode = 1;
+      });
+    });
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}
+
+start().catch(async (error) => {
+  const message = error instanceof Error && error.message.startsWith("Check environment settings:")
+    ? error.message : "API startup failed. Check MongoDB connectivity and port availability.";
+  console.error(message);
+  process.exitCode = 1;
+  await disconnectDatabase();
 });
