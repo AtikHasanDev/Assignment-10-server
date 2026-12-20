@@ -17,3 +17,18 @@ Express and TypeScript backend for a farm-to-home harvest pre-order platform.
 - `npm test` runs configuration and HTTP tests without MongoDB.
 - `npm run test:db` uses mongodb-memory-server-core to launch an isolated temporary database. The first run downloads a MongoDB binary (about 749 MB on Windows).
 - `npm run build` compiles TypeScript. Use `npm start` to run the compiled API.
+
+## Authentication
+
+Set `BETTER_AUTH_URL` to the server origin. Generate distinct random values of at least 32 characters for `BETTER_AUTH_SECRET` and `JWT_SECRET`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the Google web client. Register `http://localhost:5000/api/auth/callback/google` for local development and the corresponding HTTPS callback for production.
+
+Use credentialed requests from `CLIENT_URL` so the browser retains the Better Auth session cookie.
+
+- `GET /api/districts` lists valid district names.
+- `POST /api/auth/sign-up/email` accepts name, email, password, phone, district and role. Operators must provide farmName and start unverified. Other roles register as buyers.
+- `POST /api/auth/sign-in/email` uses email and password. For Google, use `POST /api/auth/sign-in/social` with provider `google` and the frontend callbackURL.
+- `GET /api/auth/get-session` restores a browser session. `GET /api/auth/token` exchanges it for a 15-minute JWT. Keep the JWT in memory and request another with the session cookie after expiry.
+- `GET /api/auth/me` requires an Authorization header with a Bearer JWT. Protected routes check the current session and user record. Missing or invalid credentials return 401. Insufficient permissions return 403.
+- `POST /api/auth/sign-out` revokes the current session and associated JWT access.
+
+Run `npm run test:auth` for isolated HTTP integration tests with the same temporary MongoDB runtime as `npm run test:db`. The Google test checks the redirect without contacting a real account.

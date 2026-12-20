@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { readAuthEnv } from "./config/auth.js";
+import { User } from "./modules/user/user.model.js";
 import { once } from "node:events";
 import { createApp } from "./app.js";
 import { readEnv } from "./config/env.js";
@@ -6,8 +8,10 @@ import { connectDatabase, disconnectDatabase } from "./config/database.js";
 
 async function start() {
   const env = readEnv(process.env);
+  const auth = readAuthEnv(process.env);
   await connectDatabase(env.MONGODB_URI);
-  const server = createApp(env.CLIENT_URL).listen(env.PORT);
+  await User.init();
+  const server = createApp(env.CLIENT_URL, auth).listen(env.PORT);
   await once(server, "listening");
   console.log(`KrishiHaat API listening on port ${env.PORT}`);
 
