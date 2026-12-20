@@ -32,3 +32,20 @@ Use credentialed requests from `CLIENT_URL` so the browser retains the Better Au
 - `POST /api/auth/sign-out` revokes the current session and associated JWT access.
 
 Run `npm run test:auth` for isolated HTTP integration tests with the same temporary MongoDB runtime as `npm run test:db`. The Google test checks the redirect without contacting a real account.
+
+## Crop management
+
+Public reads return active crops sorted by name. Admin routes require a Bearer JWT and a current admin role.
+
+| Method | Path | Access and behavior |
+| --- | --- | --- |
+| GET | /api/crops | Public list |
+| GET | /api/crops/:id | Public active crop |
+| GET | /api/admin/crops | Admin list including inactive crops |
+| POST | /api/crops | Admin create, returns 201 |
+| PATCH | /api/crops/:id | Admin edit or set isActive |
+| DELETE | /api/crops/:id | Admin delete unused crop, returns 204 |
+
+Creation requires name, category, image (HTTP or HTTPS URL), season and description. The optional isActive flag defaults to true. Categories are Fruit, Vegetable, Rice & Grain, Fish, Honey & Dairy and Spice.
+
+Names ignore case and repeated spaces for uniqueness. Duplicate names and deletion of crops referenced by any batch return 409. Deactivate a referenced crop to remove it from public listings. Run `npm run test:crops` for isolated integration tests.

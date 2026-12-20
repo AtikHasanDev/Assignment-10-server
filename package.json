@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "test": "tsx --test tests/config.test.ts tests/health.test.ts",
     "test:db": "tsx --test tests/database.integration.ts",
-    "test:auth": "tsx --test tests/auth.integration.ts"
+    "test:auth": "tsx --test tests/auth.integration.ts",
+    "test:crops": "tsx --test tests/crop.integration.ts"
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "^1.7.31",
