@@ -3,6 +3,7 @@ import { registerAuth } from "./modules/auth/auth.route.js";
 import { cropRouter } from "./modules/crop/crop.route.js";
 import { userRouter } from "./modules/user/user.route.js";
 import { batchRouter } from "./modules/batch/batch.route.js";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -13,6 +14,8 @@ export function createApp(clientUrl: string, config?: AuthConfig) {
   const app = express();
   app.use(helmet());
   app.use(cors({ origin: clientUrl, credentials: true }));
+  app.use("/harvest", helmet.crossOriginResourcePolicy({ policy: "cross-origin" }),
+    express.static(fileURLToPath(new URL("../public/harvest/", import.meta.url)), { maxAge: "1d" }));
   if (config) registerAuth(app, config, clientUrl);
   app.use(express.json());
   if (config) {

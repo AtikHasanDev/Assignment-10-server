@@ -12,7 +12,10 @@
     "test:auth": "tsx --test tests/auth.integration.ts",
     "test:crops": "tsx --test tests/crop.integration.ts",
     "test:users": "tsx --test tests/user.integration.ts",
-    "test:batches": "tsx --test tests/batch.integration.ts tests/catalogue.integration.ts"
+    "test:batches": "tsx --test tests/batch.integration.ts tests/catalogue.integration.ts",
+    "seed": "tsx src/scripts/seed.ts",
+    "test:seed": "tsx --test tests/seed.integration.ts",
+    "seed:images": "tsx src/scripts/seed.ts --publish-images"
   },
   "dependencies": {
     "@better-auth/mongo-adapter": "^1.7.31",
