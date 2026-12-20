@@ -49,3 +49,22 @@ Public reads return active crops sorted by name. Admin routes require a Bearer J
 Creation requires name, category, image (HTTP or HTTPS URL), season and description. The optional isActive flag defaults to true. Categories are Fruit, Vegetable, Rice & Grain, Fish, Honey & Dairy and Spice.
 
 Names ignore case and repeated spaces for uniqueness. Duplicate names and deletion of crops referenced by any batch return 409. Deactivate a referenced crop to remove it from public listings. Run `npm run test:crops` for isolated integration tests.
+
+## Users and operator verification
+
+All endpoints below require a Bearer JWT. Responses are private and use no-store caching.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | /api/admin/users | Admin only. Optional role query accepts user, operator or admin. |
+| PATCH | /api/admin/users/:id/verify | Admin only. Send `{"isVerified":true}` to verify or false to revoke. |
+| GET | /api/profile | Current account, including phone and address |
+| PATCH | /api/profile | Current account only |
+
+The admin directory omits private phone and address fields. Verification only applies to operators and takes effect on the next protected request.
+
+Send profile changes as JSON or multipart form data. Allowed fields are name, phone, district, address, image and (for operators) farmName. Email, role, account ID and verification flags cannot be edited. After saving, refetch the Better Auth session to refresh the displayed name and photo.
+
+Use an HTTPS URL for image or attach one JPEG, PNG or WebP file under the image field. Files are limited to 5 MiB and 25 megapixels. The server removes metadata, resizes to fit 512 × 512 and uploads the JPEG to ImgBB with the server-only IMGBB_API_KEY. Uploaded photos are publicly accessible by URL. Failed uploads leave the saved profile unchanged.
+
+Run `npm run test:users` for isolated permission, verification and upload tests. These tests simulate ImgBB and use a temporary MongoDB instance.

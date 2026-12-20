@@ -1,6 +1,7 @@
 import type { AuthConfig } from "./config/auth.js";
 import { registerAuth } from "./modules/auth/auth.route.js";
 import { cropRouter } from "./modules/crop/crop.route.js";
+import { userRouter } from "./modules/user/user.route.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -13,7 +14,10 @@ export function createApp(clientUrl: string, config?: AuthConfig) {
   app.use(cors({ origin: clientUrl, credentials: true }));
   if (config) registerAuth(app, config, clientUrl);
   app.use(express.json());
-  if (config) app.use("/api", cropRouter(new TextEncoder().encode(config.JWT_SECRET)));
+  if (config) {
+    const key = new TextEncoder().encode(config.JWT_SECRET);
+    app.use("/api", userRouter(key, config.IMGBB_API_KEY), cropRouter(key));
+  }
   app.use("/api/health", healthRouter);
   app.use((_req, _res, next) => next(new AppError(404, "Route not found")));
   app.use(errorHandler);
