@@ -143,4 +143,35 @@ test("order and sandbox integration", async t => {
     const stranger = await account("stranger");
     assert.equal((await api(stranger.token, "GET", "/orders/" + a)).status, 404);
   });
+  await t.test("dashboard analytics enforce roles and separate gross receipts from fulfilled sales", async () => {
+    const stats = async (token: string, role: string) => {
+      const response = await api(token, "GET", "/" + role + "/stats");
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    assert.equal((await fetch(base + "/admin/stats")).status, 401);
+    assert.equal((await api(buyer.token, "GET", "/admin/stats")).status, 403);
+    assert.equal((await api(operator.token, "GET", "/user/stats")).status, 403);
+    assert.equal((await api(buyer.token, "GET", "/operator/stats")).status, 403);
+    assert.deepEqual(await stats(buyer.token, "user"), {
+      totalOrders: 4, activeOrders: 1, totalKgPurchased: 5, totalSpent: 662.5,
+    });
+    assert.deepEqual(await stats(other.token, "operator"), {
+      totalBatches: 0, openBatches: 0, totalKgSold: 0, totalRevenue: 0,
+    });
+    await User.updateOne({ email: operator.email }, { isVerified: true });
+    assert.deepEqual(await stats(operator.token, "operator"), {
+      totalBatches: 1, openBatches: 1, totalKgSold: 5, totalRevenue: 1325,
+    });
+    const payments = await Payment.find({ status: "VALID" });
+    for (const [i, payment] of payments.entries()) {
+      await Payment.collection.updateOne({ _id: payment._id }, {
+        $set: { createdAt: new Date(Date.UTC(2026, 0, 31, 17, 59 + i)) },
+      });
+    }
+    assert.deepEqual(await stats(admin.token, "admin"), {
+      totalUsers: 5, totalOperators: 2, pendingOperators: 1, totalBatches: 1, totalRevenue: 1325,
+      monthlyRevenue: [{ month: "2026-01", revenue: 662.5 }, { month: "2026-02", revenue: 662.5 }],
+    });
+  });
 });
