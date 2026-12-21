@@ -25,14 +25,24 @@ export async function settle(config: AuthConfig, data: Callback) {
     if (!verified && current.status !== "pending") return "unpaid";
     if (verified) {
       // The conditional write and order transition commit together, even for concurrent IPNs.
+      const now = new Date();
       const stock = await Batch.updateOne({
-        _id: current.batchId, status: "open", harvestDate: { $gt: new Date() },
+        _id: current.batchId, status: "open", harvestDate: { $gt: now },
         availableKg: { $gte: current.quantityKg },
       }, { $inc: { availableKg: -current.quantityKg } }, { session });
       current.status = stock.modifiedCount ? "confirmed" : "cancelled";
       current.paymentStatus = stock.modifiedCount ? "paid" : "refund_pending";
+      // Only diagnose a rejected reservation. The conditional update above owns stock.
+      if (!stock.modifiedCount) {
+        const batch = await Batch.findById(current.batchId).select("status harvestDate availableKg").session(session).lean();
+        current.paymentIssue = !batch || batch.status !== "open" || batch.harvestDate <= now
+          ? "unavailable" : batch.availableKg === 0 ? "sold_out" : "insufficient_stock";
+      } else {
+        current.paymentIssue = undefined;
+      }
     } else {
       current.status = "failed";
+      current.paymentIssue = event === "cancel" ? "cancelled" : "failed";
     }
     await current.save({ session, validateModifiedOnly: true });
     await Payment.create([{

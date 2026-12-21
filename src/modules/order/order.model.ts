@@ -11,6 +11,7 @@ const order = new Schema({
   pricePerKg: amount, deliveryCharge: amount, totalAmount: amount,
   status: { ...text, enum: ["pending", "confirmed", "dispatched", "delivered", "failed", "cancelled"], default: "pending" },
   paymentStatus: { ...text, enum: ["unpaid", "paid", "refund_pending"], default: "unpaid" },
+  paymentIssue: { type: String, enum: ["sold_out", "insufficient_stock", "unavailable", "failed", "cancelled"] },
   tranId: { ...text, unique: true },
   callbackKey: { ...text, select: false },
 }, { timestamps: true, versionKey: false });

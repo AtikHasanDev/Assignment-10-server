@@ -119,7 +119,9 @@ test("order and sandbox integration", async t => {
       assert.equal((await callback(id, event)).status, 303);
       assert.equal((await callback(id, event)).status, 303);
       assert.equal(await Payment.countDocuments({ tranId: id }), 1);
-      assert.equal((await Order.findOne({ tranId: id }))?.status, "failed");
+      const failed = await Order.findOne({ tranId: id }).orFail();
+      assert.equal(failed.status, "failed");
+      assert.equal(failed.paymentIssue, event === "cancel" ? "cancelled" : "failed");
     }
     assert.equal((await Batch.findById(batch.id))?.availableKg, 5);
   });
@@ -143,6 +145,11 @@ test("order and sandbox integration", async t => {
     assert.equal((await place()).status, 409);
     const orders = await (await api(buyer.token, "GET", "/orders")).json();
     assert.equal(orders.length, 4);
+    const refund = orders.find((order: { paymentStatus: string }) => order.paymentStatus === "refund_pending");
+    const detail = await (await api(buyer.token, "GET", "/orders/" + refund.tranId)).json();
+    assert.equal(detail.paymentIssue, "sold_out");
+    assert.equal(detail.status, "cancelled");
+    assert.equal(detail.paymentStatus, "refund_pending");
     assert.equal(orders[0].callbackKey, undefined);
     assert.equal((await (await api(other.token, "GET", "/operator/orders")).json()).length, 0);
     const stranger = await account("stranger");
@@ -205,5 +212,17 @@ test("order and sandbox integration", async t => {
     assert.equal((await get(buyer.token, "/orders/my?buyerEmail=other")).status, 400);
     assert.equal((await get(buyer.token, "/admin/payments")).status, 403);
     assert.equal((await (await get(admin.token, "/admin/payments")).json()).length, 4);
+  });
+  await t.test("refund reasons distinguish partial stock and closed harvests", async () => {
+    for (const [availableKg, status, reason] of [[2, "open", "insufficient_stock"], [0, "cancelled", "unavailable"]] as const) {
+      await Batch.updateOne({ _id: batch._id }, { status: "open", availableKg: 5 });
+      const id = await checkout();
+      await Batch.updateOne({ _id: batch._id }, { status, availableKg });
+      assert.equal((await callback(id, "success")).status, 303);
+      const order = await Order.findOne({ tranId: id }).orFail();
+      assert.equal(order.paymentIssue, reason);
+      assert.equal(order.paymentStatus, "refund_pending");
+      assert.equal((await Batch.findById(batch.id))?.availableKg, availableKg);
+    }
   });
 });
