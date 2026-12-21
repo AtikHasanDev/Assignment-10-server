@@ -1,4 +1,5 @@
-import { Order, Payment } from "../src/modules/order/order.model.js";
+import { Order } from "../src/modules/order/order.model.js";
+import { Payment } from "../src/modules/payment/payment.model.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";

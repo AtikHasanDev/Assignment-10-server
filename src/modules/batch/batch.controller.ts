@@ -1,3 +1,5 @@
+import { uploadPhoto } from "../user/user.image.js";
+import { AppError } from "../../middlewares/error-handler.js";
 import type { RequestHandler } from "express";
 import * as service from "./batch.service.js";
 import { batchId, batchQuery, createBatch, updateBatch, statusChange, statusFilter } from "./batch.validation.js";
@@ -35,3 +37,11 @@ export const transition: RequestHandler = async (req, res) => {
   const { status } = statusChange.parse(req.body);
   res.json(await service.changeStatus(batchId.parse(req.params.id), req.user!.email, status));
 };
+
+export function upload(imageKey?: string): RequestHandler {
+  return async (req, res) => {
+    if (!req.file) throw new AppError(400, "Choose a batch photo");
+    const image = await uploadPhoto(req.file.buffer, imageKey, 1600);
+    res.status(201).json({ image });
+  };
+}

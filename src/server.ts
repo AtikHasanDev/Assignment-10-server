@@ -1,4 +1,5 @@
-import { Order, Payment } from "./modules/order/order.model.js";
+import { Order } from "./modules/order/order.model.js";
+import { Payment } from "./modules/payment/payment.model.js";
 import "dotenv/config";
 import { readAuthEnv } from "./config/auth.js";
 import { Batch } from "./modules/batch/batch.model.js";

@@ -1,3 +1,4 @@
+import { paymentRouter } from "./modules/payment/payment.route.js";
 import { aiRouter } from "./modules/ai/ai.route.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.route.js";
 import { orderRouter } from "./modules/order/order.route.js";
@@ -23,8 +24,15 @@ export function createApp(clientUrl: string, config?: AuthConfig) {
   app.use(express.json());
   if (config) {
     const key = new TextEncoder().encode(config.JWT_SECRET);
-    app.use("/api", aiRouter(key, config.GEMINI_API_KEY, config.GEMINI_MODEL));
-    app.use("/api", userRouter(key, config.IMGBB_API_KEY), cropRouter(key), batchRouter(key, config.IMGBB_API_KEY), dashboardRouter(key), orderRouter(key, config, clientUrl));
+    app.use("/api",
+      userRouter(key, config.IMGBB_API_KEY),
+      cropRouter(key),
+      batchRouter(key, config.IMGBB_API_KEY),
+      orderRouter(key, config),
+      paymentRouter(key, config, clientUrl),
+      dashboardRouter(key),
+      aiRouter(key, config.GEMINI_API_KEY, config.GEMINI_MODEL),
+    );
   }
   app.use("/api/health", healthRouter);
   app.use((_req, _res, next) => next(new AppError(404, "Route not found")));

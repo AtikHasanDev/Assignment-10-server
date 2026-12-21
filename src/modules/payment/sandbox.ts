@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AuthConfig } from "../../config/auth.js";
 import { AppError } from "../../middlewares/error-handler.js";
-import type { Checkout } from "./order.model.js";
+import type { Checkout } from "../order/order.model.js";
 
 const sandbox = "https://sandbox.sslcommerz.com";
 const invalid = () => new AppError(502, "Sandbox payment could not be verified");

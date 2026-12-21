@@ -1,5 +1,6 @@
 import { Batch } from "../batch/batch.model.js";
-import { Order, Payment } from "../order/order.model.js";
+import { Order } from "../order/order.model.js";
+import { Payment } from "../payment/payment.model.js";
 import { User } from "../user/user.model.js";
 
 const purchased = { $and: [

@@ -1,4 +1,5 @@
-import { Order, Payment } from "../src/modules/order/order.model.js";
+import { Order } from "../src/modules/order/order.model.js";
+import { Payment } from "../src/modules/payment/payment.model.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
@@ -124,12 +125,16 @@ test("order and sandbox integration", async t => {
   });
   await t.test("verified payments are idempotent and cannot oversell", async () => {
     const a = await checkout(), b = await checkout();
+    assert.equal((await api(buyer.token, "POST", "/payment/success", { tran_id: a })).status, 400);
     mismatch = true;
     assert.equal((await callback(a, "success")).status, 502);
     assert.equal((await Batch.findById(batch.id))?.availableKg, 5);
     mismatch = false;
     const responses = await Promise.all([callback(a, "success"), callback(b, "success")]);
     assert.deepEqual(responses.map(r => r.status), [303, 303]);
+    for (const [i, result] of responses.entries()) {
+      assert.equal(result.headers.get("location"), origin + "/payment/success?tranId=" + [a, b][i]);
+    }
     assert.equal((await callback(a, "ipn")).status, 200);
     assert.equal(await Payment.countDocuments({ status: "VALID" }), 2);
     assert.equal(await Order.countDocuments({ paymentStatus: "paid" }), 1);
@@ -173,5 +178,32 @@ test("order and sandbox integration", async t => {
       totalUsers: 5, totalOperators: 2, pendingOperators: 1, totalBatches: 1, totalRevenue: 1325,
       monthlyRevenue: [{ month: "2026-01", revenue: 662.5 }, { month: "2026-02", revenue: 662.5 }],
     });
+  });
+  await t.test("assignment routes enforce role and ownership and preserve existing clients", async () => {
+    const get = (token: string, path: string) => api(token, "GET", path);
+    const batchPath = "/batches/" + batch.id + "/orders";
+    for (const path of ["/orders/my", "/payments/my", batchPath]) {
+      assert.equal((await fetch(base + path)).status, 401);
+      assert.equal((await get("invalid", path)).status, 401);
+      assert.equal((await get(admin.token, path)).status, 403);
+    }
+    const stranger = await account("visitor");
+    for (const path of ["/orders", "/payments"]) {
+      assert.equal((await get(operator.token, path + "/my")).status, 403);
+      const mine = await (await get(buyer.token, path + "/my")).json();
+      assert.equal(mine.length, 4);
+      assert.deepEqual(mine, await (await get(buyer.token, path)).json());
+      assert.deepEqual(await (await get(stranger.token, path + "/my")).json(), []);
+    }
+    assert.equal((await get(buyer.token, batchPath)).status, 403);
+    assert.equal((await get(other.token, batchPath)).status, 404);
+    assert.equal((await get(operator.token, "/batches/invalid/orders")).status, 400);
+    const owned = await (await get(operator.token, batchPath)).json();
+    assert.equal(owned.length, 4);
+    assert.ok(owned.every((row: { batchId: string }) => row.batchId === batch.id));
+    assert.deepEqual(owned, await (await get(operator.token, "/operator/orders?batchId=" + batch.id)).json());
+    assert.equal((await get(buyer.token, "/orders/my?buyerEmail=other")).status, 400);
+    assert.equal((await get(buyer.token, "/admin/payments")).status, 403);
+    assert.equal((await (await get(admin.token, "/admin/payments")).json()).length, 4);
   });
 });

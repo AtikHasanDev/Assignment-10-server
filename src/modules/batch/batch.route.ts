@@ -1,5 +1,4 @@
-import { parsePhoto, uploadPhoto } from "../user/user.image.js";
-import { AppError } from "../../middlewares/error-handler.js";
+import { parsePhoto } from "../user/user.image.js";
 import { Router } from "express";
 import { verifyAdmin, verifyOperator, verifyToken, verifyVerifiedOperator } from "../../middlewares/auth.js";
 import * as controller from "./batch.controller.js";
@@ -13,11 +12,7 @@ export function batchRouter(key: Uint8Array, imageKey?: string) {
   router.get("/batches/:id", controller.detail);
   router.get("/operator/batches", token, verifyOperator, controller.mine);
   router.get("/admin/batches", token, verifyAdmin, controller.all);
-  router.post("/operator/batch-image", ...writer, parsePhoto, async (req, res) => {
-    if (!req.file) throw new AppError(400, "Choose a batch photo");
-    const image = await uploadPhoto(req.file.buffer, imageKey, 1600);
-    res.status(201).json({ image });
-  });
+  router.post("/operator/batch-image", ...writer, parsePhoto, controller.upload(imageKey));
   router.post("/batches", writer, controller.create);
   router.patch("/batches/:id", writer, controller.edit);
   router.patch("/batches/:id/status", writer, controller.transition);

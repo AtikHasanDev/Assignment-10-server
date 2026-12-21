@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { Order, Payment } from "../modules/order/order.model.js";
+import { Order } from "../modules/order/order.model.js";
+import { Payment } from "../modules/payment/payment.model.js";
 import { hashPassword } from "better-auth/crypto";
 import { Types } from "mongoose";
 import { Batch } from "../modules/batch/batch.model.js";

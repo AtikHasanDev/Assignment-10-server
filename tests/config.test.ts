@@ -1,5 +1,5 @@
 import { readAuthEnv } from "../src/config/auth.js";
-import { gateway } from "../src/modules/order/sandbox.js";
+import { gateway } from "../src/modules/payment/sandbox.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readEnv } from "../src/config/env.js";
