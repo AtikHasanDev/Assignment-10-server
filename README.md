@@ -140,3 +140,17 @@ The initial dataset contains 12 crops, 24 batches, four verified operators, two 
 Random passwords are generated on first use and kept in the Git-ignored `.env.seed.json` in the server root. Keep this file private and back it up securely. The script does not reset passwords. Run `npm run test:seed` for an isolated test of logins, image serving and reruns.
 
 The generated WebP photographs are bundled in `public/harvest`. Include this folder when deploying the server. Image URLs use BETTER_AUTH_URL as the server origin. After deploying, set BETTER_AUTH_URL to the deployed HTTPS origin and run `npm run seed:images` once to replace the default localhost image URLs on seed records. This leaves custom photos unchanged.
+
+## Sandbox checkout
+
+Set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWORD in the server environment only.
+Set PAYMENT_SERVER_URL to the deployed public HTTPS API origin without a path.
+Missing settings disable checkout with HTTP 503. No production gateway is used.
+
+POST /api/orders accepts a buyer bearer token and JSON with batchId, quantityKg,
+buyerPhone, deliveryDistrict and deliveryAddress. Redirect to the returned GatewayPageURL.
+The API calculates BDT pricing from the stored batch and verifies settlement before
+deducting stock. POST /api/payment/ipn and /api/payment/success validate with SSLCommerz.
+The fail and cancel URLs include a per-order key. Redact query strings from access logs.
+The client should retrieve GET /api/orders/:tranId after redirects, including refund-pending.
+Refunds require manual follow-up. Run npm run test:orders for isolated gateway simulations.

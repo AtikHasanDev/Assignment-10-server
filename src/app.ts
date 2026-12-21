@@ -1,3 +1,4 @@
+import { orderRouter } from "./modules/order/order.route.js";
 import type { AuthConfig } from "./config/auth.js";
 import { registerAuth } from "./modules/auth/auth.route.js";
 import { cropRouter } from "./modules/crop/crop.route.js";
@@ -20,7 +21,7 @@ export function createApp(clientUrl: string, config?: AuthConfig) {
   app.use(express.json());
   if (config) {
     const key = new TextEncoder().encode(config.JWT_SECRET);
-    app.use("/api", userRouter(key, config.IMGBB_API_KEY), cropRouter(key), batchRouter(key));
+    app.use("/api", userRouter(key, config.IMGBB_API_KEY), cropRouter(key), batchRouter(key), orderRouter(key, config, clientUrl));
   }
   app.use("/api/health", healthRouter);
   app.use((_req, _res, next) => next(new AppError(404, "Route not found")));

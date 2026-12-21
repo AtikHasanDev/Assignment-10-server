@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 const settings = z.object({
+  SSLCOMMERZ_STORE_ID: z.string().trim().optional(),
+  SSLCOMMERZ_STORE_PASSWORD: z.string().trim().optional(),
+  PAYMENT_SERVER_URL: z.union([z.literal(""), z.url({ protocol: /^https$/ }).refine(value => {
+    const url = new URL(value);
+    return !url.username && !url.password && !url.search && !url.hash && url.pathname === "/" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  }).transform(value => new URL(value).origin)]).optional(),
   BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
   BETTER_AUTH_SECRET: z.string().trim().min(32),
   JWT_SECRET: z.string().trim().min(32),

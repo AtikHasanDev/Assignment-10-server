@@ -1,0 +1,146 @@
+import { Order, Payment } from "../src/modules/order/order.model.js";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import test from "node:test";
+import { Types } from "mongoose";
+import { Batch } from "../src/modules/batch/batch.model.js";
+import { Crop } from "../src/modules/crop/crop.model.js";
+import { MongoMemoryReplSet } from "mongodb-memory-server-core";
+import { createApp } from "../src/app.js";
+import { connectDatabase, disconnectDatabase } from "../src/config/database.js";
+import { User } from "../src/modules/user/user.model.js";
+
+test("order and sandbox integration", async t => {
+  const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: { version: "8.0.12" } });
+  t.after(async () => { await disconnectDatabase(); await mongo.stop(); });
+  await connectDatabase(mongo.getUri("order_test"));
+  await Promise.all([User.init(), Batch.init(), Crop.init()]);
+  const origin = "http://localhost:3000";
+  const secret = randomBytes(48).toString("hex");
+  const app = createApp(origin, {
+    BETTER_AUTH_URL: "http://localhost:5000",
+    BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
+    SSLCOMMERZ_STORE_ID: "test", SSLCOMMERZ_STORE_PASSWORD: "test", PAYMENT_SERVER_URL: "https://api.example.com",
+    JWT_SECRET: secret, GOOGLE_CLIENT_ID: "test", GOOGLE_CLIENT_SECRET: "test", IMGBB_API_KEY: "fake",
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = "http://127.0.0.1:" + address.port + "/api";
+  async function account(name: string, role = "user") {
+    const email = name + "@example.com";
+    const response = await fetch(base + "/auth/sign-up/email", {
+      method: "POST", headers: { origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, name, role, farmName: "Mango Farm", password: "Farm12",
+        phone: "01700000000", district: "Dhaka" }),
+    });
+    assert.equal(response.status, 200);
+    const cookie = response.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+    const session = (path: string) => fetch(base + "/auth/" + path, { headers: { cookie } });
+    const { token } = await (await session("token")).json();
+    const { user } = await response.json();
+    return { id: user.id, token, session, email };
+  }
+  const buyer = await account("buyer");
+  const operator = await account("farmer", "operator");
+  const admin = await account("manager");
+  await User.updateOne({ email: admin.email }, { role: "admin" });
+
+  const other = await account("other", "operator");
+  const api = (token: string, method: string, path: string, data?: object) =>
+    fetch(base + path, {
+      method, headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  const cropData = { name: "Mango", category: "Fruit", season: "June",
+    description: "Test fruit", image: "https://example.com/mango.jpg" };
+  const crop = await Crop.create(cropData);
+  await Promise.all([Order.init(), Payment.init()]);
+  const batch = await Batch.create({
+    cropId: crop._id, cropName: crop.name, category: crop.category, title: "Summer mangoes",
+    description: "Fresh", image: crop.image, district: "Rajshahi", harvestDate: new Date("2099-06-01"),
+    totalKg: 5, availableKg: 5, minOrderKg: 2, pricePerKg: 120.50, deliveryCharge: 60,
+    operatorEmail: operator.email, operatorName: "Farmer", farmName: "Mango Farm",
+  });
+  const input = { batchId: batch.id, quantityKg: 5, buyerPhone: "01700000000",
+    deliveryDistrict: "Dhaka", deliveryAddress: "Test road" };
+  const place = (changes = {}, token = buyer.token) => api(token, "POST", "/orders", { ...input, ...changes });
+  const original = globalThis.fetch;
+  const sessions = new Map<string, URLSearchParams>();
+  let mismatch = false;
+  globalThis.fetch = async (resource, options) => {
+    const url = new URL(String(resource));
+    if (url.hostname === "127.0.0.1") return original(resource, options);
+    assert.equal(url.origin, "https://sandbox.sslcommerz.com");
+    if (url.pathname === "/gwprocess/v4/api.php") {
+      const fields = new URLSearchParams(String(options?.body));
+      sessions.set(fields.get("tran_id")!, fields);
+      return Response.json({ status: "SUCCESS", GatewayPageURL: url.origin + "/checkout" });
+    }
+    assert.equal(url.pathname, "/validator/api/validationserverAPI.php");
+    const id = url.searchParams.get("val_id")!;
+    return Response.json({ status: "VALID", val_id: id, tran_id: id.slice(1), currency: "BDT",
+      amount: mismatch ? "1.00" : "662.50", card_type: "TEST" });
+  };
+  t.after(() => { globalThis.fetch = original; });
+  const callback = (id: string, event: string) => {
+    const path = new URL(sessions.get(id)!.get(event + "_url")!);
+    assert.equal(path.origin, "https://api.example.com");
+    return fetch(base + "/payment/" + event + path.search, { method: "POST", redirect: "manual",
+      body: new URLSearchParams({ tran_id: id, val_id: "v" + id }) });
+  };
+  async function checkout() {
+    const response = await place();
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.totalAmount, 662.50);
+    assert.equal(sessions.get(result.tranId)?.get("total_amount"), "662.50");
+    assert.equal(result.callbackKey, undefined);
+    return result.tranId as string;
+  }
+
+  await t.test("buyer-only requests reject invented amounts, identity and invalid kg", async () => {
+    assert.equal((await place({}, operator.token)).status, 403);
+    assert.equal((await place({}, admin.token)).status, 403);
+    assert.equal((await place({ totalAmount: 1 })).status, 400);
+    assert.equal((await place({ buyerEmail: other.email })).status, 400);
+    assert.equal((await place({ quantityKg: 2.5 })).status, 400);
+    for (const quantityKg of [1, 6]) assert.equal((await place({ quantityKg })).status, 409);
+    assert.equal(await Order.countDocuments(), 0);
+  });
+  await t.test("cancel and failure are recorded once with no inventory changes", async () => {
+    for (const event of ["cancel", "fail"]) {
+      const id = await checkout();
+      assert.equal((await api(buyer.token, "POST", "/payment/" + event, { tran_id: id })).status, 403);
+      assert.equal((await callback(id, event)).status, 303);
+      assert.equal((await callback(id, event)).status, 303);
+      assert.equal(await Payment.countDocuments({ tranId: id }), 1);
+      assert.equal((await Order.findOne({ tranId: id }))?.status, "failed");
+    }
+    assert.equal((await Batch.findById(batch.id))?.availableKg, 5);
+  });
+  await t.test("verified payments are idempotent and cannot oversell", async () => {
+    const a = await checkout(), b = await checkout();
+    mismatch = true;
+    assert.equal((await callback(a, "success")).status, 502);
+    assert.equal((await Batch.findById(batch.id))?.availableKg, 5);
+    mismatch = false;
+    const responses = await Promise.all([callback(a, "success"), callback(b, "success")]);
+    assert.deepEqual(responses.map(r => r.status), [303, 303]);
+    assert.equal((await callback(a, "ipn")).status, 200);
+    assert.equal(await Payment.countDocuments({ status: "VALID" }), 2);
+    assert.equal(await Order.countDocuments({ paymentStatus: "paid" }), 1);
+    assert.equal(await Order.countDocuments({ paymentStatus: "refund_pending" }), 1);
+    assert.equal((await Batch.findById(batch.id))?.availableKg, 0);
+    assert.equal((await place()).status, 409);
+    const orders = await (await api(buyer.token, "GET", "/orders")).json();
+    assert.equal(orders.length, 4);
+    assert.equal(orders[0].callbackKey, undefined);
+    assert.equal((await (await api(other.token, "GET", "/operator/orders")).json()).length, 0);
+    const stranger = await account("stranger");
+    assert.equal((await api(stranger.token, "GET", "/orders/" + a)).status, 404);
+  });
+});

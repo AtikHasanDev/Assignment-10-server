@@ -1,3 +1,4 @@
+import { Order, Payment } from "./modules/order/order.model.js";
 import "dotenv/config";
 import { readAuthEnv } from "./config/auth.js";
 import { Batch } from "./modules/batch/batch.model.js";
@@ -12,7 +13,7 @@ async function start() {
   const env = readEnv(process.env);
   const auth = readAuthEnv(process.env);
   await connectDatabase(env.MONGODB_URI);
-  await Promise.all([User.init(), Crop.init(), Batch.init()]);
+  await Promise.all([User.init(), Crop.init(), Batch.init(), Order.init(), Payment.init()]);
   const server = createApp(env.CLIENT_URL, auth).listen(env.PORT);
   await once(server, "listening");
   console.log(`KrishiHaat API listening on port ${env.PORT}`);

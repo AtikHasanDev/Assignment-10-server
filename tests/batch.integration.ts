@@ -109,7 +109,7 @@ test("harvest management", async t => {
 
   await t.test("edits preserve sold weight and confirmed orders prevent deletion", async () => {
     await Batch.updateOne({ _id: batchId }, { availableKg: 40 });
-    await orders.insertOne({ batchId, status: "confirmed", paymentStatus: "paid" });
+    await orders.insertOne({ batchId, tranId: "dispatch-test", status: "confirmed", paymentStatus: "paid" });
     assert.equal((await patch({ totalKg: 59 })).status, 409);
     assert.equal((await (await patch({ totalKg: 110 })).json()).availableKg, 50);
     assert.equal((await (await patch({ totalKg: 60 })).json()).availableKg, 0);
@@ -129,8 +129,8 @@ test("harvest management", async t => {
     assert.equal((await status("dispatched")).status, 409);
     const failed = await (await create()).json();
     const id = new Types.ObjectId(failed._id);
-    await orders.insertMany([{ batchId: id, status: "confirmed", paymentStatus: "paid" },
-      { batchId: id, status: "failed", paymentStatus: "unpaid" }]);
+    await orders.insertMany([{ batchId: id, tranId: "cancel-test", status: "confirmed", paymentStatus: "paid" },
+      { batchId: id, tranId: "failed-test", status: "failed", paymentStatus: "unpaid" }]);
     assert.equal((await status("cancelled", "/batches/" + id)).status, 200);
     assert.equal((await orders.findOne({ batchId: id, status: "cancelled" }))?.paymentStatus, "refund_pending");
     assert.equal((await orders.findOne({ batchId: id, status: "failed" }))?.paymentStatus, "unpaid");

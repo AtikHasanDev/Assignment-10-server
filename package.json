@@ -14,6 +14,7 @@
     "test:users": "tsx --test tests/user.integration.ts",
     "test:batches": "tsx --test tests/batch.integration.ts tests/catalogue.integration.ts",
     "seed": "tsx src/scripts/seed.ts",
+    "test:orders": "tsx --test tests/order.integration.ts",
     "test:seed": "tsx --test tests/seed.integration.ts",
     "seed:images": "tsx src/scripts/seed.ts --publish-images"
   },
