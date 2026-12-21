@@ -1,8 +1,10 @@
+import { randomBytes } from "node:crypto";
+import { Order, Payment } from "../modules/order/order.model.js";
 import { hashPassword } from "better-auth/crypto";
 import { Types } from "mongoose";
 import { Batch } from "../modules/batch/batch.model.js";
 import { Crop } from "../modules/crop/crop.model.js";
-import { User } from "../modules/user/user.model.js";
+import { ensureUserIndex, User } from "../modules/user/user.model.js";
 import { people, produce } from "./seed-data.js";
 
 const id = (group: number, index: number) =>
@@ -23,8 +25,69 @@ function harvestDate(now: number, month: number, index: number, past: boolean) {
   return target;
 }
 
+// Each original zero-stock batch represents eight historical purchases.
+// The remaining four batches get one partial purchase each.
+const full = [2, 9, 18, 22];
+const partial = [0, 1, 7, 11];
+const saleBatches = [...full, ...partial];
+
+async function seedSales(session: import("mongoose").ClientSession, now: number) {
+  const buyers = await User.find({ role: "user", email: { $in: emails.slice(7) } }).session(session);
+  let count = 0;
+  for (const i of saleBatches) {
+    const batch = await Batch.findById(id(3, i)).session(session).orFail();
+    // Never rebuild sales or override stock for a batch already in use.
+    if (await Order.exists({ batchId: batch._id }).session(session)) continue;
+    if (await Payment.exists({ batchId: batch._id }).session(session)) continue;
+    const historical = full.includes(i);
+    const expectedStatus = i === 18 ? "delivered" : i === 22 ? "dispatched" : "open";
+    const farm = produce[i % produce.length][7];
+    if (batch.status !== expectedStatus || batch.operatorEmail !== emails[farm] ||
+        batch.availableKg !== (historical ? 0 : batch.totalKg)) continue;
+    const split = historical ? 8 : 1;
+    const sold = historical ? batch.totalKg : batch.minOrderKg * 3;
+    if (Math.floor(sold / split) < batch.minOrderKg || (!historical && sold >= batch.totalKg)) continue;
+    const start = (batch.get("createdAt") as Date).getTime();
+    const end = Math.min(now, batch.harvestDate.getTime());
+    if (end - start < 60000) continue;
+
+    const orders = [];
+    const payments = [];
+    for (let j = 0; j < split; j++) {
+      const buyerIndex = 7 + (historical ? j : partial.indexOf(i));
+      const buyer = buyers.find(b => b.email === emails[buyerIndex] && b._id.equals(id(1, buyerIndex)));
+      if (!buyer) throw new Error("Expected original demo buyer");
+      const index = i * 10 + j;
+      const tranId = "de00" + id(5, index).toHexString();
+      const quantityKg = Math.floor(sold / split) + (j < sold % split ? 1 : 0);
+      const totalAmount = (quantityKg * Math.round(batch.pricePerKg * 100) + Math.round(batch.deliveryCharge * 100)) / 100;
+      const createdAt = new Date(start + (end - start - 30000) * (j + 1) / (split + 1));
+      const paidAt = new Date(createdAt.getTime() + 30000);
+      const common = { batchId: batch._id, cropName: batch.cropName, operatorEmail: batch.operatorEmail,
+        buyerEmail: buyer.email, tranId };
+      orders.push({ ...common, _id: id(5, index), batchTitle: batch.title, image: batch.image,
+        harvestDate: batch.harvestDate, farmName: batch.farmName, buyerName: buyer.name,
+        buyerPhone: buyer.phone, deliveryAddress: buyer.address, deliveryDistrict: buyer.district,
+        quantityKg, pricePerKg: batch.pricePerKg, deliveryCharge: batch.deliveryCharge, totalAmount,
+        status: batch.status === "open" ? "confirmed" : batch.status, paymentStatus: "paid",
+        callbackKey: randomBytes(24).toString("hex"), createdAt, updatedAt: paidAt });
+      payments.push({ ...common, _id: id(6, index), orderId: id(5, index), valId: "DEMO-" + tranId,
+        amount: totalAmount, currency: "BDT", cardType: "Demo payment", status: "VALID", createdAt: paidAt });
+    }
+    if (!historical) {
+      const update = await Batch.updateOne({ _id: batch._id, availableKg: batch.totalKg, status: "open" },
+        { $inc: { availableKg: -sold } }, { session });
+      if (!update.modifiedCount) throw new Error("Demo stock changed");
+    }
+    await Order.insertMany(orders, { session });
+    await Payment.insertMany(payments, { session });
+    count += split;
+  }
+  return count;
+}
+
 export async function seed(origin: string, passwords: Record<string, string>) {
-  await Promise.all([User.init(), Crop.init(), Batch.init()]);
+  await Promise.all([ensureUserIndex(), Crop.init(), Batch.init(), Order.init(), Payment.init()]);
   const now = Date.now();
   const users = people.map(([alias, name, district, farmName], i) => new User({
     _id: id(1, i), email: emails[i], name, district, farmName: farmName ?? "",
@@ -83,7 +146,8 @@ export async function seed(origin: string, passwords: Record<string, string>) {
     const batchIds = await Batch.distinct("_id", { _id: { $in: batches.map(b => b._id) } }).session(session);
     const newBatches = batches.filter(b => !batchIds.some(key => String(key) === b.id));
     if (newBatches.length) await Batch.insertMany(newBatches, { session });
-    return { users: freshUsers.length, crops: newCrops.length, batches: newBatches.length };
+    const orders = await seedSales(session, now);
+    return { users: freshUsers.length, crops: newCrops.length, batches: newBatches.length, orders, payments: orders };
   });
 }
 
@@ -102,6 +166,13 @@ export async function publishImageUrls(origin: string) {
   return User.db.transaction(async session => {
     const crops = await Crop.bulkWrite(paths.map((path, i) => rewrite(2, i, path)), { session });
     const batches = await Batch.bulkWrite([...paths, ...paths].map((path, i) => rewrite(3, i, path)), { session });
-    return { crops: crops.modifiedCount, batches: batches.modifiedCount };
+    const orders = await Order.bulkWrite(saleBatches.map(i => {
+      const path = paths[i % paths.length];
+      return { updateMany: {
+        filter: { batchId: id(3, i), tranId: /^de006b100000cafe0005/, image: "http://localhost:5000" + path },
+        update: { $set: { image: new URL(path, host).href } }, timestamps: false,
+      } };
+    }), { session });
+    return { crops: crops.modifiedCount, batches: batches.modifiedCount, orders: orders.modifiedCount };
   });
 }

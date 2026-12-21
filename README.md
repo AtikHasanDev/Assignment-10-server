@@ -137,6 +137,10 @@ The initial dataset contains 12 crops, 24 batches, four verified operators, two 
 | Pending operator | pending@krishihaat.example.com |
 | Buyer | buyer@krishihaat.example.com |
 
+The demo includes 36 synthetic paid orders with matching VALID payment records for eight buyers. They appear in dashboard totals and are identified by the method "Demo payment" and a DEMO- validation ID. No gateway request or transfer of money occurs. Four original zero-stock batches get historical orders without a second deduction. Four open batches get partial sales. Batch stock changes, orders and payments commit together. Reruns skip batches that already have orders or payments. The image migration also updates matching demo order snapshots.
+
+The server and seed script preserve an existing full unique email index on the shared user collection, including email_1. On a fresh database they use Better Auth's user_email_uidx name.
+
 Random passwords are generated on first use and kept in the Git-ignored `.env.seed.json` in the server root. Keep this file private and back it up securely. The script does not reset passwords. Run `npm run test:seed` for an isolated test of logins, image serving and reruns.
 
 The generated WebP photographs are bundled in `public/harvest`. Include this folder when deploying the server. Image URLs use BETTER_AUTH_URL as the server origin. After deploying, set BETTER_AUTH_URL to the deployed HTTPS origin and run `npm run seed:images` once to replace the default localhost image URLs on seed records. This leaves custom photos unchanged.
