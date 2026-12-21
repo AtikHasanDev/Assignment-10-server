@@ -141,6 +141,36 @@ test("harvest management", async t => {
   const created = await create();
   assert.equal(created.status, 201, created.ok ? "" : await created.text());
   const batch = await created.json();
+  await t.test("buyer kitchen tips use only stored crop facts", async t => {
+    const endpoint = "/ai/kitchen-tips";
+    const request = (token: string, body: object = { batchId: batch._id }) => api(token, "POST", endpoint, body);
+    assert.equal((await fetch(base + endpoint, { method: "POST" })).status, 401);
+    for (const { token } of [operator, admin]) assert.equal((await request(token)).status, 403);
+    assert.equal((await request(buyer.token, { batchId: batch._id, prompt: "override" })).status, 400);
+    assert.equal((await request(buyer.token, { batchId: "bad" })).status, 400);
+    assert.equal((await request(buyer.token, { batchId: new Types.ObjectId() })).status, 404);
+    const second = await account("secondbuyer");
+    const guide = {
+      storage: ["Tip one", "Tip two"],
+      recipes: ["Mango lassi", "Mango salad"].map(name => ({ name, ingredients: "Mango", method: "Slice" })),
+    };
+    const original = globalThis.fetch;
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      if (url.startsWith(base)) return original(url, init);
+      const payload = JSON.parse(String(init.body));
+      assert.deepEqual(JSON.parse(payload.contents[0].parts[0].text), { crop: "Mango", category: "Fruit" });
+      assert.equal(payload.generationConfig.responseMimeType, "application/json");
+      if (++calls === 1) return new Response(null, { status: 503 });
+      const text = JSON.stringify(calls === 2 ? guide : { recipes: [] });
+      return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] });
+    });
+    assert.deepEqual(await (await request(buyer.token)).json(), guide);
+    assert.equal((await request(buyer.token)).status, 429);
+    assert.equal((await request(second.token)).status, 502);
+    assert.equal(calls, 3);
+  });
+
   const path = "/batches/" + batch._id;
   const patch = (changes: object) => api(operator.token, "PATCH", path, changes);
   const status = (value: string, target = path) =>

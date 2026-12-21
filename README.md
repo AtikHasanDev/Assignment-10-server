@@ -180,3 +180,7 @@ The order module owns checkout, order queries and the Order model. The payment m
 The batch-specific route returns 404 for missing or unowned batches. List requests derive identity from the verified session. Missing or invalid bearer tokens return 401 and incorrect roles return 403.
 
 The gateway posts to /api/payment/:event. Success and IPN require a matching gateway validation ID. Failure and cancellation require the callback key. Order state, payment creation and conditional inventory updates share one MongoDB transaction.
+
+## Gemini kitchen tips
+
+Signed-in buyers can request storage suggestions and two recipes from Batch Details or My Orders. POST /api/ai/kitchen-tips accepts only batchId. The server sends the stored crop name and category to Gemini using the same server configuration as the operator writer. It validates storage tips and each recipe's name, ingredients and method before responding. Requests are limited to one per buyer every ten seconds per server process.
