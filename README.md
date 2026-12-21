@@ -154,3 +154,11 @@ deducting stock. POST /api/payment/ipn and /api/payment/success validate with SS
 The fail and cancel URLs include a per-order key. Redact query strings from access logs.
 The client should retrieve GET /api/orders/:tranId after redirects, including refund-pending.
 Refunds require manual follow-up. Run npm run test:orders for isolated gateway simulations.
+
+## Gemini batch descriptions
+
+Set GEMINI_API_KEY in the server .env file and restart Express. GEMINI_MODEL optionally overrides the default gemini-3.5-flash-lite. Keep the key out of client builds and version control.
+
+POST /api/ai/batch-description requires a verified operator session. Send cropId, district and optional notes (400 characters maximum). The server looks up an active crop and sends only its name, category, district and notes to Gemini. The response contains a description for review. No batch is written. Requests are limited to one per operator per 10 seconds per server process. Manual entry remains available when credentials are missing or quota is exhausted.
+
+Run npm run test:batches for the isolated integration tests with simulated Gemini responses.

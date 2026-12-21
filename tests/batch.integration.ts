@@ -21,7 +21,7 @@ test("harvest management", async t => {
   const app = createApp(origin, {
     BETTER_AUTH_URL: "http://localhost:5000",
     BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
-    JWT_SECRET: secret, GOOGLE_CLIENT_ID: "test", GOOGLE_CLIENT_SECRET: "test", IMGBB_API_KEY: "fake",
+    JWT_SECRET: secret, GOOGLE_CLIENT_ID: "test", GOOGLE_CLIENT_SECRET: "test", IMGBB_API_KEY: "fake", GEMINI_API_KEY: "test-key",
   });
   const server = app.listen(0, "127.0.0.1");
   t.after(() => server.close());
@@ -88,6 +88,40 @@ test("harvest management", async t => {
     assert.equal(result.status, 201);
     assert.deepEqual(await result.json(), { image: crop.image });
     assert.deepEqual(await User.findById(operator.id).lean(), before);
+  });
+
+  await t.test("Gemini writer accepts only verified operators and active crop facts", async t => {
+    const path = "/ai/batch-description";
+    const facts = { cropId: crop.id, district: "Rajshahi", notes: "Himsagar" };
+    const draft = (token: string, body = facts) => api(token, "POST", path, body);
+    assert.equal((await draft(buyer.token)).status, 403);
+    assert.equal((await draft(admin.token)).status, 403);
+    assert.equal((await draft(operator.token)).status, 403);
+    await User.updateMany({ role: "operator" }, { isVerified: true });
+    t.after(async () => { await User.updateMany({ role: "operator" }, { isVerified: false }); });
+    assert.equal((await draft(operator.token, { ...facts, notes: "x".repeat(401) })).status, 400);
+    await Crop.updateOne({}, { isActive: false });
+    assert.equal((await draft(operator.token)).status, 404);
+    await Crop.updateOne({}, { isActive: true });
+    const original = globalThis.fetch;
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      if (url.startsWith(base)) return original(url, init);
+      calls++;
+      assert.equal(new URL(url).hostname, "generativelanguage.googleapis.com");
+      const payload = JSON.parse(String(init.body));
+      assert.match(payload.systemInstruction.parts[0].text, /KrishiHaat/);
+      assert.deepEqual(JSON.parse(payload.contents[0].parts[0].text),
+        { crop: "Mango", category: "Fruit", district: "Rajshahi", notes: "Himsagar" });
+      if (calls > 1) return new Response("private error", { status: 429 });
+      return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "Draft" }] } }] });
+    });
+    assert.deepEqual(await (await draft(operator.token)).json(), { description: "Draft" });
+    assert.equal((await draft(operator.token)).status, 429);
+    const limited = await draft(other.token);
+    assert.equal(limited.status, 429);
+    assert.doesNotMatch(await limited.text(), /private error|test-key/);
+    assert.equal(calls, 2);
   });
 
   await t.test("only verified operators can publish active crops", async () => {
