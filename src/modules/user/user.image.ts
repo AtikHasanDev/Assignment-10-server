@@ -13,7 +13,7 @@ export const parsePhoto: RequestHandler = (req, res, next) => {
   upload(req, res, error => {
     if (!error) return next();
     if (error.code === "LIMIT_FILE_SIZE") return next(new AppError(413, "Photo exceeds 5 MB"));
-    next(new AppError(400, "Invalid profile upload"));
+    next(new AppError(400, "Invalid image upload"));
   });
 };
 
@@ -22,7 +22,7 @@ const result = z.object({
   data: z.object({ url: z.url({ protocol: /^https$/ }) }),
 });
 
-export async function uploadPhoto(bytes: Buffer, key?: string) {
+export async function uploadPhoto(bytes: Buffer, key?: string, size = 512) {
   if (!key) throw new AppError(503, "Image uploads are unavailable");
   let image: Buffer;
   try {
@@ -30,7 +30,7 @@ export async function uploadPhoto(bytes: Buffer, key?: string) {
     const { format } = await photo.metadata();
     if (!["jpeg", "png", "webp"].includes(format)) throw new Error();
     // Decode the actual file and remove embedded metadata before uploading.
-    image = await photo.rotate().resize(512, 512, { fit: "inside", withoutEnlargement: true })
+    image = await photo.rotate().resize(size, size, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 85 }).toBuffer();
   } catch {
     throw new AppError(400, "Choose a valid JPEG, PNG or WebP photo");

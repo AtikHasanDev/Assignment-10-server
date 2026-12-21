@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
@@ -63,6 +64,31 @@ test("harvest management", async t => {
   };
   const create = (changes = {}, token = operator.token) =>
     api(token, "POST", "/batches", { ...valid, ...changes });
+
+  await t.test("batch images require verification, validate bytes and leave the profile alone", async t => {
+    const url = base + "/operator/batch-image";
+    const headers = { authorization: "Bearer " + operator.token };
+    assert.equal((await fetch(url, { method: "POST", headers })).status, 403);
+    await User.updateOne({ email: operator.email }, { isVerified: true });
+    t.after(async () => { await User.updateOne({ email: operator.email }, { isVerified: false }); });
+    const before = await User.findById(operator.id).lean();
+    const request = globalThis.fetch;
+    const upload = (file: Blob) => {
+      const body = new FormData();
+      body.set("image", file, "batch.png");
+      return request(url, { method: "POST", headers, body });
+    };
+    t.mock.method(globalThis, "fetch", async (target: string) => {
+      assert.equal(target, "https://api.imgbb.com/1/upload");
+      return Response.json({ success: true, data: { url: crop.image } });
+    });
+    assert.equal((await upload(new Blob(["invalid"]))).status, 400);
+    const png = await sharp({ create: { width: 10, height: 10, channels: 3, background: "green" } }).png().toBuffer();
+    const result = await upload(new Blob([new Uint8Array(png)], { type: "image/png" }));
+    assert.equal(result.status, 201);
+    assert.deepEqual(await result.json(), { image: crop.image });
+    assert.deepEqual(await User.findById(operator.id).lean(), before);
+  });
 
   await t.test("only verified operators can publish active crops", async () => {
     assert.equal((await fetch(base + "/batches", { method: "POST" })).status, 401);
