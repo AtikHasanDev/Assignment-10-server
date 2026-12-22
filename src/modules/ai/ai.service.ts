@@ -19,7 +19,7 @@ const result = z.object({
 type Facts = { crop: string; category: string; district: string; notes: string };
 
 export function draftDescription(facts: Facts, key?: string, model?: string) {
-  return generate(instruction, facts, key, model);
+  return generate(instruction, facts, key, model, text => text);
 }
 
 const line = z.string().trim().min(1).max(400);
@@ -40,43 +40,63 @@ const kitchenInstruction = [
   "Keep each field under 350 characters and names under 80 characters.",
 ].join(" ");
 
-export async function kitchenTips(facts: Pick<Facts, "crop" | "category">, key?: string, model?: string) {
-  const text = await generate(kitchenInstruction, facts, key, model, true);
-  try {
-    return guide.parse(JSON.parse(text));
-  } catch {
-    throw new AppError(502, "Gemini returned incomplete tips. Please try again.");
-  }
+const stringField = { type: "STRING" };
+const responseSchema = {
+  type: "OBJECT", required: ["storage", "recipes"],
+  properties: {
+    storage: { type: "ARRAY", minItems: 3, maxItems: 3, items: stringField },
+    recipes: {
+      type: "ARRAY", minItems: 2, maxItems: 2,
+      items: {
+        type: "OBJECT", required: ["name", "ingredients", "method"],
+        properties: { name: stringField, ingredients: stringField, method: stringField },
+      },
+    },
+  },
+};
+
+export function kitchenTips(facts: Pick<Facts, "crop" | "category">, key?: string, model?: string) {
+  return generate(kitchenInstruction, facts, key, model, text => guide.parse(JSON.parse(text)), responseSchema);
 }
 
-async function generate(instruction: string, facts: Pick<Facts, "crop" | "category">,
-  key?: string, model = "gemini-3.5-flash-lite", json = false) {
+async function generate<T>(instruction: string, facts: Pick<Facts, "crop" | "category">,
+  key: string | undefined, model = "gemini-3.5-flash-lite", parse: (text: string) => T, schema?: typeof responseSchema) {
   if (!key) throw new AppError(503, "AI assistance is currently unavailable.");
-  try {
-    const signal = AbortSignal.timeout(35000);
-    const request = () => fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
-      method: "POST", signal, redirect: "error",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instruction }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(facts) }] }],
-        generationConfig: { maxOutputTokens: json ? 2048 : 512, temperature: 0.4, responseMimeType: json ? "application/json" : "text/plain" },
-      }),
-    });
-    let response = await request();
-    if (response.status === 503) {
-      await response.body?.cancel();
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      response = await request();
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: instruction }] },
+    contents: [{ role: "user", parts: [{ text: JSON.stringify(facts) }] }],
+    generationConfig: {
+      temperature: 0.4, maxOutputTokens: schema ? 2048 : 512,
+      ...(schema ? { responseMimeType: "application/json", responseSchema: schema } : { responseMimeType: "text/plain" }),
+    },
+  });
+  // Two attempts including response parsing fit inside the client's 50-second timeout.
+  const timeouts = [18000, 24000];
+  for (const [attempt, timeout] of timeouts.entries()) {
+    try {
+      const response = await fetch(url, {
+        method: "POST", signal: AbortSignal.timeout(timeout), redirect: "error",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status === 429) throw new AppError(429, "Gemini has reached its request limit. Please try again later.");
+        if (response.status === 408 || response.status >= 500) throw new Error("Temporary upstream error");
+        throw new AppError(502, "Gemini couldn’t complete your request. Please try again.");
+      }
+      const data = await response.json();
+      const reason = data?.candidates?.[0]?.finishReason;
+      if (data?.promptFeedback?.blockReason || (reason && !["STOP", "MAX_TOKENS"].includes(reason))) {
+        throw new AppError(502, "Gemini couldn’t provide a response for this request.");
+      }
+      const { candidates } = result.parse(data);
+      const text = candidates[0].content.parts.filter(part => !part.thought).map(part => part.text).join("").trim();
+      return parse(z.string().min(1).max(3000).parse(text));
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1200));
     }
-    if (response.status === 503) throw new AppError(503, "Gemini is temporarily unavailable. Please try again later.");
-    if (response.status === 429) throw new AppError(429, "Gemini has reached its request limit. Please try again later.");
-    if (!response.ok) throw new Error();
-    const { candidates } = result.parse(await response.json());
-    const text = candidates[0].content.parts.filter(part => !part.thought).map(part => part.text).join("").trim();
-    return z.string().min(1).max(3000).parse(text);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw new AppError(502, "Gemini couldn’t complete your request. Please try again.");
   }
+  throw new AppError(502, "Gemini couldn’t complete your request. Please try again.");
 }

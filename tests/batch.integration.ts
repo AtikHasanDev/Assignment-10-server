@@ -161,14 +161,18 @@ test("harvest management", async t => {
       const payload = JSON.parse(String(init.body));
       assert.deepEqual(JSON.parse(payload.contents[0].parts[0].text), { crop: "Mango", category: "Fruit" });
       assert.equal(payload.generationConfig.responseMimeType, "application/json");
+      assert.equal(payload.generationConfig.responseSchema.properties.recipes.maxItems, 2);
       if (++calls === 1) return new Response(null, { status: 503 });
-      const text = JSON.stringify(calls === 2 ? guide : { recipes: [] });
+      const text = JSON.stringify(calls === 2 || calls === 4 ? guide : { recipes: [] });
       return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] });
     });
     assert.deepEqual(await (await request(buyer.token)).json(), guide);
     assert.equal((await request(buyer.token)).status, 429);
-    assert.equal((await request(second.token)).status, 502);
-    assert.equal(calls, 3);
+    assert.deepEqual(await (await request(second.token)).json(), guide);
+    assert.equal(calls, 4);
+    const third = await account("thirdbuyer");
+    assert.equal((await request(third.token)).status, 502);
+    assert.equal(calls, 6);
   });
 
   const path = "/batches/" + batch._id;
