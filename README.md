@@ -1,6 +1,23 @@
 # KrishiHaat API
 
-Express and TypeScript backend for a farm-to-home harvest pre-order platform.
+[Live site](https://krishihaat-atikhasan.vercel.app) · [API readiness](https://krishihaat-api-j0na.onrender.com/api/health/ready) · [Client](https://github.com/AtikHasanDev/Assignment-10) · [Server](https://github.com/AtikHasanDev/Assignment-10-server)
+
+KrishiHaat lets buyers pre-order produce from verified farmer groups in Bangladesh. This API manages operator verification, crops, harvests, buyer orders, sandbox payment validation, Gemini assistance and role-specific analytics. The demo administrator is admin@krishihaat.example.com. The private submission includes passwords for all three roles.
+
+## Architecture
+
+Feature modules in src/modules separate routes, controllers and services. Five Mongoose models cover users, crops, batches, orders and payments. Better Auth uses the shared user record and manages its own authentication metadata. Analytics use MongoDB aggregation. Gemini requests do not require another collection.
+
+The TypeScript service uses Express, cors, helmet, dotenv, Mongoose, better-auth, @better-auth/mongo-adapter, jose, Zod, multer and sharp. See [package.json](package.json) for versions and test tools.
+
+## Production configuration
+
+| Variable | Value |
+| --- | --- |
+| CLIENT_URL and BETTER_AUTH_URL | https://krishihaat-atikhasan.vercel.app |
+| PAYMENT_SERVER_URL | https://krishihaat-api-j0na.onrender.com |
+
+The Next.js client proxies /api/auth/* to Render for first-party cookies. Register https://krishihaat-atikhasan.vercel.app/api/auth/callback/google with Google. SSLCommerz posts directly to Render. Keep database and provider secrets in the host environment. Use Atlas or a replica set for transactions.
 
 ## Local development
 
@@ -20,7 +37,7 @@ Express and TypeScript backend for a farm-to-home harvest pre-order platform.
 
 ## Authentication
 
-Set `BETTER_AUTH_URL` to the server origin. Generate distinct random values of at least 32 characters for `BETTER_AUTH_SECRET` and `JWT_SECRET`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the Google web client. Register `http://localhost:5000/api/auth/callback/google` for local development and the corresponding HTTPS callback for production.
+For local development set `BETTER_AUTH_URL` to the server origin. Generate distinct random values of at least 32 characters for `BETTER_AUTH_SECRET` and `JWT_SECRET`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the Google web client. Register `http://localhost:5000/api/auth/callback/google` for local development and the corresponding HTTPS callback for production.
 
 Use credentialed requests from `CLIENT_URL` so the browser retains the Better Auth session cookie.
 
@@ -143,7 +160,7 @@ The server and seed script preserve an existing full unique email index on the s
 
 Random passwords are generated on first use and kept in the Git-ignored `.env.seed.json` in the server root. Keep this file private and back it up securely. The script does not reset passwords. Run `npm run test:seed` for an isolated test of logins, image serving and reruns.
 
-The generated WebP photographs are bundled in `public/harvest`. Include this folder when deploying the server. Image URLs use BETTER_AUTH_URL as the server origin. After deploying, set BETTER_AUTH_URL to the deployed HTTPS origin and run `npm run seed:images` once to replace the default localhost image URLs on seed records. This leaves custom photos unchanged.
+The generated WebP photographs are bundled in `public/harvest`. Include this folder when deploying the server. Image URLs use BETTER_AUTH_URL as the server origin. For the seed command only, override BETTER_AUTH_URL with the HTTPS Render API origin and run `npm run seed:images` once to replace the default localhost image URLs on seed records. This leaves custom photos unchanged.
 
 ## Sandbox checkout
 
