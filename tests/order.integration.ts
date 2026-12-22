@@ -67,7 +67,7 @@ test("order and sandbox integration", async t => {
     operatorEmail: operator.email, operatorName: "Farmer", farmName: "Mango Farm",
   });
   const input = { batchId: batch.id, quantityKg: 5, buyerPhone: "01700000000",
-    deliveryDistrict: "Dhaka", deliveryAddress: "Test road" };
+    deliveryDistrict: "Dhaka", deliveryPostcode: "1207", deliveryAddress: "Test road" };
   const place = (changes = {}, token = buyer.token) => api(token, "POST", "/orders", { ...input, ...changes });
   const original = globalThis.fetch;
   const sessions = new Map<string, URLSearchParams>();
@@ -78,6 +78,8 @@ test("order and sandbox integration", async t => {
     assert.equal(url.origin, "https://sandbox.sslcommerz.com");
     if (url.pathname === "/gwprocess/v4/api.php") {
       const fields = new URLSearchParams(String(options?.body));
+      assert.equal(fields.get("ship_postcode"), input.deliveryPostcode);
+      assert.equal(fields.get("cus_postcode"), input.deliveryPostcode);
       sessions.set(fields.get("tran_id")!, fields);
       return Response.json({ status: "SUCCESS", GatewayPageURL: url.origin + "/checkout" });
     }
@@ -109,6 +111,9 @@ test("order and sandbox integration", async t => {
     assert.equal((await place({ totalAmount: 1 })).status, 400);
     assert.equal((await place({ buyerEmail: other.email })).status, 400);
     assert.equal((await place({ quantityKg: 2.5 })).status, 400);
+    for (const deliveryPostcode of [undefined, "123", "100x", "12345"]) {
+      assert.equal((await place({ deliveryPostcode })).status, 400);
+    }
     for (const quantityKg of [1, 6]) assert.equal((await place({ quantityKg })).status, 409);
     assert.equal(await Order.countDocuments(), 0);
   });

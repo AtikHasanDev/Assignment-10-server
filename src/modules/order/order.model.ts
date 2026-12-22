@@ -6,7 +6,7 @@ const batchId = { type: Schema.Types.ObjectId, required: true, ref: "Batch" } as
 const order = new Schema({
   batchId, batchTitle: text, cropName: text, image: text, harvestDate: { type: Date, required: true },
   operatorEmail: text, farmName: text, buyerName: text, buyerEmail: text,
-  buyerPhone: text, deliveryAddress: text, deliveryDistrict: text,
+  buyerPhone: text, deliveryAddress: text, deliveryDistrict: text, deliveryPostcode: String,
   quantityKg: { ...amount, min: 1, validate: Number.isSafeInteger },
   pricePerKg: amount, deliveryCharge: amount, totalAmount: amount,
   status: { ...text, enum: ["pending", "confirmed", "dispatched", "delivered", "failed", "cancelled"], default: "pending" },

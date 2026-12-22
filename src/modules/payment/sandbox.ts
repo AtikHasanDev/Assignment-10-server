@@ -26,6 +26,7 @@ export function gateway(config: AuthConfig) {
   const credentials = { store_id, store_passwd };
   return {
     async start(order: Checkout) {
+      if (!order.deliveryPostcode) throw new AppError(400, "Delivery postcode is required");
       const callback = origin + "/api/payment/";
       const suffix = "?key=" + order.callbackKey;
       const body = new URLSearchParams({
@@ -33,9 +34,9 @@ export function gateway(config: AuthConfig) {
         success_url: callback + "success", fail_url: callback + "fail" + suffix,
         cancel_url: callback + "cancel" + suffix, ipn_url: callback + "ipn",
         cus_name: order.buyerName, cus_email: order.buyerEmail, cus_phone: order.buyerPhone,
-        cus_add1: order.deliveryAddress, cus_city: order.deliveryDistrict, cus_country: "Bangladesh",
+        cus_add1: order.deliveryAddress, cus_city: order.deliveryDistrict, cus_postcode: order.deliveryPostcode, cus_country: "Bangladesh",
         shipping_method: "YES", num_of_item: "1", ship_name: order.buyerName,
-        ship_add1: order.deliveryAddress, ship_city: order.deliveryDistrict, ship_country: "Bangladesh",
+        ship_add1: order.deliveryAddress, ship_city: order.deliveryDistrict, ship_postcode: order.deliveryPostcode, ship_country: "Bangladesh",
         product_name: order.cropName, product_category: "Agriculture", product_profile: "general",
       });
       const response = await request(new URL("/gwprocess/v4/api.php", sandbox), body);

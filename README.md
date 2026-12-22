@@ -152,7 +152,7 @@ Set PAYMENT_SERVER_URL to the deployed public HTTPS API origin without a path.
 Missing settings disable checkout with HTTP 503. No production gateway is used.
 
 POST /api/orders accepts a buyer bearer token and JSON with batchId, quantityKg,
-buyerPhone, deliveryDistrict and deliveryAddress. Redirect to the returned GatewayPageURL.
+buyerPhone, deliveryDistrict, deliveryPostcode (four digits) and deliveryAddress. Redirect to the returned GatewayPageURL.
 The API calculates BDT pricing from the stored batch and verifies settlement before
 deducting stock. POST /api/payment/ipn and /api/payment/success validate with SSLCommerz.
 The fail and cancel URLs include a per-order key. Redact query strings from access logs.

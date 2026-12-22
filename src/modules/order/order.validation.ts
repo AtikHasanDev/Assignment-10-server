@@ -4,7 +4,7 @@ import { batchId } from "../batch/batch.validation.js";
 
 export const createOrder = z.strictObject({
   batchId, quantityKg: z.int().positive(), buyerPhone: z.string().trim().regex(/^(?:\+?88)?01[3-9]\d{8}$/),
-  deliveryDistrict: z.enum(districts), deliveryAddress: z.string().trim().min(1).max(500),
+  deliveryPostcode: z.string().trim().regex(/^[0-9]{4}$/), deliveryDistrict: z.enum(districts), deliveryAddress: z.string().trim().min(1).max(500),
 });
 export const orderQuery = z.strictObject({
   status: z.enum(["pending", "confirmed", "dispatched", "delivered", "cancelled", "failed"]).optional(),
